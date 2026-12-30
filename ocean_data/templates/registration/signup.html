@@ -1,0 +1,4 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="card auth-card"><span class="eyebrow">Your workspace</span><h1>Create account</h1><p class="muted">Use a unique password. Observations are saved under your account, including samples.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Create account</button></form><p>Already registered? <a href="{% url 'login' %}">Sign in</a></p></section>
+{% endblock %}

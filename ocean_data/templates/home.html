@@ -1,247 +1,45 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Aqua Dashboard | Marine Intelligence</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <style>
-        :root { --teal: #00695c; --bg: #f0f4f8; --danger: #c62828; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; display: flex; flex-direction: column; min-height: 100vh; }
-        
-        header { 
-            background: var(--teal); 
-            color: white; 
-            padding: 1rem 5%; 
-            display: flex; 
-            justify-content: space-between; 
-            align-items: center; 
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        }
-
-        .nav-left { display: flex; align-items: center; gap: 20px; }
-        
-        .btn-home { 
-            background: rgba(255,255,255,0.2); 
-            border: 1px solid white; 
-            color: white; 
-            padding: 8px 15px; 
-            border-radius: 8px; 
-            cursor: pointer;
-            text-decoration: none;
-            font-size: 0.9rem;
-        }
-
-        .container { width: 90%; max-width: 1200px; margin: 2rem auto; }
-        .glass { background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); margin-bottom: 2rem; }
-        
-        .input-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
-        input { padding: 12px; border: 2px solid #e0e0e0; border-radius: 10px; outline: none; transition: 0.3s; }
-        input:focus { border-color: var(--teal); }
-        
-        button { background: var(--teal); color: white; border: none; padding: 12px 25px; border-radius: 10px; cursor: pointer; font-weight: bold; transition: 0.3s; }
-        button:hover { opacity: 0.9; transform: translateY(-1px); }
-
-        #map { height: 400px; border-radius: 15px; z-index: 1; border: 2px solid #ddd; }
-        
-        table { width: 100%; border-collapse: collapse; margin-top: 1rem; border-radius: 10px; overflow: hidden; }
-        th { background: #eee; padding: 15px; text-align: left; }
-        td { padding: 15px; border-bottom: 1px solid #f0f0f0; }
-        
-        .rec-item { background: #e0f2f1; padding: 12px; border-radius: 8px; margin: 5px 0; border-left: 5px solid var(--teal); }
-        .status-danger { color: var(--danger); font-weight: bold; }
-        .status-safe { color: var(--teal); font-weight: bold; }
-    </style>
-</head>
-<body>
-
-<header>
-    <div class="nav-left">
-        <h2 style="margin:0;">Aqua Marine Intelligence</h2>
-        <a href="/" class="btn-home">🏠 Home Page</a>
-    </div>
-    <div id="auth-controls">
-        </div>
-</header>
-
-<div class="container" id="auth-box">
-    <div class="glass" style="max-width: 400px; margin: 50px auto; text-align: center;">
-        <h3>Login to Continue</h3>
-        <input type="text" id="user" placeholder="Username" style="width: 90%"><br><br>
-        <input type="password" id="pass" placeholder="Password" style="width: 90%"><br><br>
-        <button onclick="auth('login')" style="width: 98%">Login</button>
-        <p style="font-size: 0.8rem; margin-top: 15px;">New? <a href="#" onclick="auth('signup')">Create account</a></p>
-    </div>
-</div>
-
-<div class="container" id="main-dash" style="display:none;">
-    <div class="glass">
-        <h3>📍 Coastal Map Visualization</h3>
-        <div id="map"></div>
-    </div>
-
-    <div class="glass">
-        <h3>🛠 Environmental Data Input</h3>
-        <div class="input-group">
-            <input type="text" id="loc" placeholder="Location (e.g. Mumbai Sea)">
-            <input type="number" id="tmp" oninput="getRecs()" placeholder="Temp °C">
-            <input type="number" id="slt" oninput="getRecs()" placeholder="Salinity (ppt)">
-            <button onclick="saveData()">Save Entry</button>
-        </div>
-        <div id="recs-box"></div>
-    </div>
-
-    <div class="glass">
-        <h3>📄 Environmental Logs</h3>
-        <table>
-            <thead><tr><th>Location</th><th>Temp</th><th>Salinity</th><th>Status</th></tr></thead>
-            <tbody id="table-body"></tbody>
-        </table>
-    </div>
-
-    <div class="glass">
-        <h3>🧬 Species Master Requirements (±2°C Interval)</h3>
-        <table>
-            <thead><tr><th>Species</th><th>Description</th><th>Temp Window</th><th>Ideal Salt</th><th>Ideal pH</th></tr></thead>
-            <tbody id="species-body"></tbody>
-        </table>
-    </div>
-</div>
-
-<script>
-    // Initialize Map
-    var map = L.map('map').setView([19.0760, 72.8777], 10);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
-    var markersLayer = L.layerGroup().addTo(map);
-
-    function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== '') {
-            const cookies = document.cookie.split(';');
-            for (let i = 0; i < cookies.length; i++) {
-                const cookie = cookies[i].trim();
-                if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1)); break;
-                }
-            }
-        } return cookieValue;
-    }
-
-    // Toggle UI based on Login State
-    function updateUI(isLoggedIn) {
-        const authBox = document.getElementById('auth-box');
-        const mainDash = document.getElementById('main-dash');
-        const authControls = document.getElementById('auth-controls');
-
-        if (isLoggedIn) {
-            authBox.style.display = 'none';
-            mainDash.style.display = 'block';
-            authControls.innerHTML = `<button onclick="handleLogout()" style="background:var(--danger)">Logout</button>`;
-            // Recalculate map size since it was hidden
-            setTimeout(() => { map.invalidateSize(); }, 250);
-            loadTable(); 
-            loadSpeciesTable();
-        } else {
-            authBox.style.display = 'block';
-            mainDash.style.display = 'none';
-            authControls.innerHTML = ''; 
-        }
-    }
-
-    async function auth(type) {
-        const u = document.getElementById('user').value;
-        const p = document.getElementById('pass').value;
-        if(!u || !p) return alert("Fields cannot be empty");
-
-        const res = await fetch(`/api/${type}/`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
-            body: JSON.stringify({username: u, password: p})
-        });
-        const data = await res.json();
-        
-        if(data.message.toLowerCase().includes("successful") || data.message.toLowerCase().includes("created")) {
-            updateUI(true);
-        } else {
-            alert(data.message);
-        }
-    }
-
-    async function getRecs() {
-        const t = document.getElementById('tmp').value;
-        const s = document.getElementById('slt').value;
-        if(!t || !s) return;
-        const res = await fetch(`/api/recommend/?temp=${t}&salinity=${s}`);
-        const data = await res.json();
-        let html = '<strong>Live Recommendations:</strong>';
-        data.forEach(i => { html += `<div class="rec-item">${i.name} - ${i.desc}</div>`; });
-        document.getElementById('recs-box').innerHTML = html;
-    }
-
-    async function saveData() {
-        const locName = document.getElementById('loc').value;
-        if (!locName) return alert("Please enter a location");
-
-        // Geocoding
-        const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(locName)}`);
-        const geoData = await geoRes.json();
-        let lat = 19.0760, lng = 72.8777; 
-        if (geoData.length > 0) { lat = parseFloat(geoData[0].lat); lng = parseFloat(geoData[0].lon); }
-
-        const res = await fetch('/api/add-record/', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
-            body: JSON.stringify({
-                location: locName,
-                temperature: document.getElementById('tmp').value,
-                salinity: document.getElementById('slt').value,
-                lat: lat, lng: lng
-            })
-        });
-        const data = await res.json();
-        alert(data.message);
-        loadTable();
-    }
-
-    async function loadTable() {
-        const res = await fetch('/api/get-all-records/');
-        const data = await res.json();
-        let html = '';
-        markersLayer.clearLayers();
-
-        data.forEach(r => {
-            const statusClass = r.status === 'DANGER' ? 'status-danger' : 'status-safe';
-            html += `<tr><td>${r.location}</td><td>${r.temperature}°C</td><td>${r.salinity}</td><td class="${statusClass}">${r.status}</td></tr>`;
-            
-            if (r.latitude && r.longitude) {
-                L.marker([r.latitude, r.longitude]).addTo(markersLayer)
-                 .bindPopup(`<b>${r.location}</b><br>Temp: ${r.temperature}°C<br>Salinity: ${r.salinity}`);
-            }
-        });
-        document.getElementById('table-body').innerHTML = html;
-    }
-
-    async function loadSpeciesTable() {
-        const res = await fetch('/api/species/');
-        const data = await res.json();
-        let html = '';
-        data.forEach(s => {
-            html += `<tr><td><strong>${s.name}</strong></td><td><small>${s.description}</small></td><td>${s.min_temp}°C - ${s.max_temp}°C</td><td>${s.salinity} ppt</td><td>${s.ph}</td></tr>`;
-        });
-        document.getElementById('species-body').innerHTML = html;
-    }
-
-    function handleLogout() {
-        fetch('/api/logout/').then(() => {
-            updateUI(false);
-            document.getElementById('user').value = '';
-            document.getElementById('pass').value = '';
-        });
-    }
-
-    // Default state on load
-    window.onload = () => updateUI(false);
-</script>
-</body>
-</html>
+{% extends 'base.html' %}
+{% block title %}Aqua | Dashboard{% endblock %}
+{% block content %}
+<span class="eyebrow">Decision workspace</span>
+<h1>Water observation dashboard</h1>
+<p class="intro">Screen reference profiles, record measurements and keep a traceable observation history. No live sensor connection or validated farm prediction is claimed.</p>
+<section class="facts" aria-label="Screening rules"><div class="metric"><b>±2 °C</b><span>Temperature range tolerance</span></div><div class="metric"><b>±5 ppt</b><span>Salinity reference tolerance</span></div><div class="metric"><b>{{ species|length }}</b><span>Profiles shown in reference catalogue</span></div></section>
+<div class="grid">
+<section class="card"><h2>1 · Screen candidate species</h2><p class="muted">A temperature window must overlap your reading ±2 °C, and salinity must be within ±5 ppt of the reference. Both conditions must hold.</p>
+<form method="get" action="{% url 'home' %}"><div class="form-grid">{{ screening.as_p }}</div><div class="buttons"><button type="submit">Compare profiles</button><a href="{% url 'home' %}?temperature=28&amp;salinity=20">Try 28 °C / 20 ppt</a></div></form>
+{% if matches is not None %}
+<div role="status" class="notice"><strong>{{ matches|length }} candidate{{ matches|length|pluralize }}</strong> matched both rules.</div>
+{% for match in matches %}
+<article class="result"><h3>{{ match.name }}</h3><p>{{ match.desc }}</p><p><strong>{{ match.min_temp }}–{{ match.max_temp }} °C</strong> · reference {{ match.salinity }} ppt</p><p class="muted">Temperature outside preferred window by {{ match.temperature_gap }} °C · salinity gap {{ match.salinity_gap }} ppt. Reference pH {{ match.ph }} (not screened).</p><small>Source: {{ match.source }}</small></article>
+{% empty %}<p>No matching reference profiles. Check the input or add qualified profiles through the admin; a blank shortlist is not evidence that the site is unsuitable.</p>{% endfor %}
+{% endif %}
+</section>
+<section class="card"><h2>2 · Record an observation</h2>
+{% if user.is_authenticated %}
+<p class="muted">Coordinates are optional; we never guess a location. Logs belong only to your account.</p>
+<form method="post" action="{% url 'home' %}">{% csrf_token %}{{ record_form.non_field_errors }}
+{% for field in record_form %}<p>{{ field.label_tag }}{{ field }}{{ field.errors }}</p>{% endfor %}<button type="submit">Save observation</button></form>
+{% else %}<p>Sign in or create a local account to save your own observations, load synthetic examples and export CSV.</p><div class="buttons"><a class="btn" href="{% url 'signup' %}">Create account</a><a href="{% url 'login' %}">Sign in</a></div>{% endif %}
+</section></div>
+{% if user.is_authenticated %}
+<section class="card"><h2>3 · Observation history</h2><p class="muted">Latest 100 entries. Coordinates open OpenStreetMap only when clicked; missing coordinates are not plotted. Use export for the full history.</p>
+<div class="buttons"><form action="{% url 'load_samples' %}" method="post">{% csrf_token %}<button class="secondary" type="submit">Load synthetic examples</button></form><a class="btn secondary" href="{% url 'export_records' %}">Export CSV ↓</a></div>
+{% if coordinate_plot %}
+<figure style="margin:12px 0 24px">
+<svg viewBox="0 0 600 300" width="100%" style="max-height:320px;background:#eaf5f4;border:1px solid #c4dddd;border-radius:12px" role="img" aria-labelledby="plotTitle plotDesc">
+<title id="plotTitle">Observation coordinate plot</title><desc id="plotDesc">Local latitude and longitude plot, not a geographic basemap. Exact coordinates and locations are in the table.</desc>
+<g fill="none" stroke="#c1dedc" stroke-width="1"><path d="M30 30H570V250H30Z M30 85H570 M30 140H570 M30 195H570 M165 30V250 M300 30V250 M435 30V250"/></g>
+<g fill="#375d61" font-size="11"><text x="30" y="272">{{ coordinate_plot.lo_lng|floatformat:2 }}°</text><text x="570" y="272" text-anchor="end">{{ coordinate_plot.hi_lng|floatformat:2 }}°</text><text x="30" y="20">{{ coordinate_plot.hi_lat|floatformat:2 }}° N/S</text><text x="30" y="289">{{ coordinate_plot.lo_lat|floatformat:2 }}° N/S</text></g>
+{% for p in coordinate_plot.points %}<circle cx="{{ p.x|stringformat:'f' }}" cy="{{ p.y|stringformat:'f' }}" r="6" fill="{% if p.sample %}#b16b1a{% else %}#087c79{% endif %}" stroke="white" stroke-width="2"><title>{{ p.name }}{% if p.sample %} (synthetic){% endif %}</title></circle>{% endfor %}
+</svg><figcaption class="muted">Coordinate plot, not a basemap. Teal = recorded observation; amber = synthetic example. Open a map from the coordinate table below.</figcaption></figure>
+{% endif %}
+<div class="table-wrap" tabindex="0" role="region" aria-label="Observation records"><table><caption>Threshold flags: review if temperature &gt;30 °C or salinity &gt;40 ppt. Within limits does not mean safe.</caption><thead><tr><th scope="col">Location</th><th scope="col">Temperature</th><th scope="col">Salinity</th><th scope="col">Coordinates</th><th scope="col">Flag</th><th scope="col">Recorded</th></tr></thead><tbody>
+{% for r in records %}<tr><td>{{ r.location }}{% if r.is_sample %}<br><span class="tag">Synthetic</span>{% endif %}</td><td>{{ r.temperature }} °C</td><td>{{ r.salinity }} ppt</td><td class="coordinate">{% if r.latitude is not None and r.longitude is not None %}<a href="https://www.openstreetmap.org/?mlat={{ r.latitude|stringformat:'f' }}&amp;mlon={{ r.longitude|stringformat:'f' }}#map=12/{{ r.latitude|stringformat:'f' }}/{{ r.longitude|stringformat:'f' }}" rel="noreferrer" target="_blank">{{ r.latitude|floatformat:3 }}, {{ r.longitude|floatformat:3 }} ↗</a>{% else %}Not provided{% endif %}</td><td><span class="tag{% if r.status == 'REVIEW' %} review{% endif %}">{{ r.status }}</span></td><td>{{ r.date_added|date:"d M Y H:i" }} UTC</td></tr>
+{% empty %}<tr><td colspan="6">No observations yet. Save a reading or load the synthetic examples.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
+<section class="card"><h2>Reference catalogue</h2><p class="muted">All listed profiles display their source. Bundled examples demonstrate software behavior and are not real species guidance. Admins can replace or supplement them with documented local references.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Reference profiles"><table><thead><tr><th scope="col">Profile</th><th scope="col">Temp window</th><th scope="col">Salinity</th><th scope="col">pH reference</th><th scope="col">Oxygen reference</th><th scope="col">Source</th></tr></thead><tbody>{% for s in species %}<tr><td><strong>{{ s.species_name }}</strong><br>{{ s.description }}</td><td>{{ s.min_temp }}–{{ s.max_temp }} °C</td><td>{{ s.salinity_ppt }} ppt</td><td>{{ s.ideal_ph }}</td><td>{{ s.oxygen_level }} mg/L</td><td>{{ s.source }}</td></tr>{% empty %}<tr><td colspan="6">No profiles are installed. Run the documented seed command or add references in admin.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

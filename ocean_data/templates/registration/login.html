@@ -1,0 +1,4 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="card auth-card"><span class="eyebrow">Your workspace</span><h1>Sign in</h1><p class="muted">Save observations and export your records privately.</p><form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button type="submit">Sign in</button></form><p>New here? <a href="{% url 'signup' %}">Create account</a></p></section>
+{% endblock %}
